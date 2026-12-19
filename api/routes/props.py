@@ -28,11 +28,16 @@ def get_props(
     if game:
         props = [p for p in props if game.lower() in p.get("game_matchup", "").lower()]
 
+    _STAT_ALIAS = {
+        "1Q PTS": "PTS_Q1", "1Q AST": "AST_Q1",
+        "1Q REB": "REB_Q1", "1Q 3PM": "FG3M_Q1",
+    }
     if stat:
         if stat.upper() == "COMBO":
             props = [p for p in props if p.get("is_combo") or "+" in p.get("stat", "")]
         else:
-            props = [p for p in props if p.get("stat", "").upper() == stat.upper()]
+            mapped = _STAT_ALIAS.get(stat, stat).upper()
+            props = [p for p in props if p.get("stat", "").upper() == mapped]
 
     if locks_only:
         props = [p for p in props if p.get("is_lock")]

@@ -318,6 +318,20 @@ def load_player_game_logs(num_seasons: int = 3) -> pd.DataFrame:
     df = _ensure_schema(df, EXPECTED_PLAYER_LOG_COLUMNS)
     df = df[output_cols]
 
+    # Merge Q1 stats if the supplemental CSV exists
+    q1_path = PROJECT_DATA_DIR / "player_q1_stats.csv"
+    if q1_path.exists():
+        try:
+            q1 = pd.read_csv(q1_path)
+            q1["Game_ID"] = q1["Game_ID"].astype(str).str.zfill(10)
+            df["Game_ID"] = df["Game_ID"].astype(str).str.zfill(10)
+            q1_cols = [c for c in q1.columns if c not in ("Game_ID", "PLAYER_NAME")]
+            df = df.merge(q1[["Game_ID", "PLAYER_NAME"] + q1_cols],
+                          on=["Game_ID", "PLAYER_NAME"], how="left")
+            logger.info(f"Merged Q1 stats ({len(q1_cols)} columns) from {q1_path.name}")
+        except Exception as e:
+            logger.warning(f"Could not merge Q1 stats: {e}")
+
     return df
 
 

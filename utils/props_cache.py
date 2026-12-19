@@ -163,10 +163,14 @@ _OVER_MIN_HIT_RATE  = 0.52   # Over: need genuine edge, not a coin flip
 #   BLK  ≥1  — defense parlays (1+ block per game in streak)
 #   STL  ≥1  — defense parlays (1+ steal per game in streak)
 _ALT_WINDOWS       = [5, 6, 7, 8, 10, 12, 15, 17, 18, 20]
-_ALT_MIN_THRESH    = {"PTS": 10, "AST": 3, "REB": 4, "FG3M": 2, "BLK": 1, "STL": 1}
-_VALUE_LINE_MIN    = {"PTS": 10.5, "AST": 3.5, "REB": 4.5, "FG3M": 1.5, "STL": 0.5, "BLK": 0.5}
+_ALT_MIN_THRESH    = {"PTS": 10, "AST": 3, "REB": 4, "FG3M": 2, "BLK": 1, "STL": 1,
+                      "PTS_Q1": 3, "AST_Q1": 1, "REB_Q1": 1, "FG3M_Q1": 1}
+_VALUE_LINE_MIN    = {"PTS": 10.5, "AST": 3.5, "REB": 4.5, "FG3M": 1.5, "STL": 0.5, "BLK": 0.5,
+                      "PTS_Q1": 2.5, "AST_Q1": 0.5, "REB_Q1": 0.5, "FG3M_Q1": 0.5}
 _ALT_STAT_LABELS   = {"PTS": "POINTS", "AST": "ASSISTS", "REB": "REBOUNDS",
-                      "FG3M": "MADE THREES", "BLK": "BLOCKS", "STL": "STEALS"}
+                      "FG3M": "MADE THREES", "BLK": "BLOCKS", "STL": "STEALS",
+                      "PTS_Q1": "1Q POINTS", "AST_Q1": "1Q ASSISTS",
+                      "REB_Q1": "1Q REBOUNDS", "FG3M_Q1": "1Q THREES"}
 
 
 def _prob_to_american(prob: float, vig: float = 0.0476) -> int:
@@ -328,6 +332,7 @@ def _compute_main_page_props(DF, PLAYER_POSITIONS, DEFENSE_VS_POS, game_info, av
         _STAT_MIN_AVG = {
             "PTS": 1.0, "AST": 1.0, "REB": 1.0,
             "FG3M": 0.5, "STL": 0.5, "BLK": 0.3,
+            "PTS_Q1": 0.5, "AST_Q1": 0.5, "REB_Q1": 0.5, "FG3M_Q1": 0.3,
         }
 
         # Default consistency multiplier — overwritten per stat below.
@@ -335,7 +340,9 @@ def _compute_main_page_props(DF, PLAYER_POSITIONS, DEFENSE_VS_POS, game_info, av
         # but need a safe fallback if no individual stat produced data.
         consistency_mult = 1.0
 
-        for stat_type in ["PTS", "AST", "REB", "FG3M", "STL", "BLK"]:
+        _all_stat_types = ["PTS", "AST", "REB", "FG3M", "STL", "BLK"]
+        _q1_stat_types  = ["PTS_Q1", "AST_Q1", "REB_Q1", "FG3M_Q1"]
+        for stat_type in _all_stat_types + [s for s in _q1_stat_types if s in recent_10.columns]:
             if stat_type not in recent_10.columns:
                 continue
 
@@ -375,7 +382,8 @@ def _compute_main_page_props(DF, PLAYER_POSITIONS, DEFENSE_VS_POS, game_info, av
                 (DEFENSE_VS_POS["TEAM_ABBREVIATION"] == opponent) &
                 (DEFENSE_VS_POS["POSITION"] == position)
             ] if not DEFENSE_VS_POS.empty else pd.DataFrame()
-            rank_col = f"{stat_type}_RANK" if stat_type != "FG3M" else "3PM_RANK"
+            _base_stat = stat_type.replace("_Q1", "")
+            rank_col = f"{_base_stat}_RANK" if _base_stat != "FG3M" else "3PM_RANK"
             def_rank = int(opp_def.iloc[0].get(rank_col, 15)) if not opp_def.empty else None
 
             game_matchup_str = (
@@ -445,7 +453,8 @@ def _compute_main_page_props(DF, PLAYER_POSITIONS, DEFENSE_VS_POS, game_info, av
 
             # 5. Simulated book line (used when no live sportsbook odds available)
             #    Books typically set line = l5_avg + small buffer (mimics real books)
-            _SIM_BOOK_BUFFER = {"PTS": 1.5, "AST": 0.5, "REB": 1.0, "FG3M": 0.5, "STL": 0.5, "BLK": 0.5}
+            _SIM_BOOK_BUFFER = {"PTS": 1.5, "AST": 0.5, "REB": 1.0, "FG3M": 0.5, "STL": 0.5, "BLK": 0.5,
+                                "PTS_Q1": 0.5, "AST_Q1": 0.5, "REB_Q1": 0.5, "FG3M_Q1": 0.5}
             sim_book_line = math.ceil((l5_avg + _SIM_BOOK_BUFFER.get(stat_type, 1.0)) / 0.5) * 0.5
 
             over_line  = line
@@ -498,10 +507,12 @@ def _compute_main_page_props(DF, PLAYER_POSITIONS, DEFENSE_VS_POS, game_info, av
                         f"⚠ Blowout risk ({_blowout_spread:.0f}-pt spread, {role_note}). "
                         + insight.get("narrative", "")
                     )
-                hr_home = (home_games[stat_type] >= bet_line).sum() / len(home_games) if not home_games.empty else 0
-                hr_away = (away_games[stat_type] >= bet_line).sum() / len(away_games) if not away_games.empty else 0
-                h_home  = (home_games[stat_type] >= bet_line).sum() if not home_games.empty else 0
-                h_away  = (away_games[stat_type] >= bet_line).sum() if not away_games.empty else 0
+                _hg = home_games[stat_type] if (not home_games.empty and stat_type in home_games.columns) else pd.Series(dtype=float)
+                _ag = away_games[stat_type] if (not away_games.empty and stat_type in away_games.columns) else pd.Series(dtype=float)
+                hr_home = (_hg >= bet_line).sum() / len(_hg) if len(_hg) > 0 else 0
+                hr_away = (_ag >= bet_line).sum() / len(_ag) if len(_ag) > 0 else 0
+                h_home  = int((_hg >= bet_line).sum())
+                h_away  = int((_ag >= bet_line).sum())
                 # model_pred: contextual projection (opponent/home-away/ML adjusted).
                 # Used in live-odds enrichment to compute true EV, and shown on card.
                 _model_pred_val = round(_model_pred, 1) if _model_pred else round(_proj, 1)
@@ -529,8 +540,8 @@ def _compute_main_page_props(DF, PLAYER_POSITIONS, DEFENSE_VS_POS, game_info, av
                     "hit_rate_home": hr_home, "hit_rate_away": hr_away,
                     "hits_home": h_home, "hits_away": h_away,
                     "total_home": len(home_games), "total_away": len(away_games),
-                    "avg_home": round(home_games[stat_type].mean(), 1) if not home_games.empty else 0,
-                    "avg_away": round(away_games[stat_type].mean(), 1) if not away_games.empty else 0,
+                    "avg_home": round(home_games[stat_type].mean(), 1) if (not home_games.empty and stat_type in home_games.columns) else 0,
+                    "avg_away": round(away_games[stat_type].mean(), 1) if (not away_games.empty and stat_type in away_games.columns) else 0,
                     "insight": insight,
                     "value_score": round(bet_line / max(_l5_avg, 0.1), 3),
                     "injury_boost": _injury_boost_note,

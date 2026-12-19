@@ -2,7 +2,7 @@
 
 import { cn } from "@/lib/utils";
 
-const STATS = ["All", "PTS", "AST", "REB", "FG3M", "STL", "BLK", "COMBO"];
+const STATS = ["All", "PTS", "AST", "REB", "FG3M", "STL", "BLK", "COMBO", "1Q PTS", "1Q AST", "1Q REB", "1Q 3PM"];
 const DIRECTIONS = ["Over", "Under", "All"];
 const SORTS: { value: "ev" | "hit_rate"; label: string }[] = [
   { value: "ev",       label: "Best EV" },
